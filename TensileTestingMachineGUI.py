@@ -35,8 +35,8 @@ ST_IDLE, ST_REFERENCING, ST_WAIT_SPECIMEN, ST_PULL_BACK, ST_FINISHED, ST_RETURN,
 
 
 # Kontakt-Erkennung: ab hier trägt die Probe wirklich Last
-ZERO_FORCE_THRESHOLD_N = 0.15
-ZERO_CONSECUTIVE = 12   # so viele Messpunkte in Folge über der Schwelle
+ZERO_FORCE_THRESHOLD_N = 0.4
+ZERO_CONSECUTIVE = 5   # so viele Messpunkte in Folge über der Schwelle
 
 
 def find_contact_index(force_N):
@@ -51,31 +51,31 @@ def find_contact_index(force_N):
 
 def calculate_emodul_005_025(strain_pct, stress_MPa):
     """
-    Berechnet den E-Modul (MPa) im Bereich 0.05 % bis 0.25 % Dehnung (ISO 527-1).
+    Berechnet den E-Modul (MPa) im Bereich 0.4 % bis 5.0 % Dehnung (ISO 527-1).
     Gibt (E_MPa, methode_info) zurueck oder (None, grund).
     """
-    if len(strain_pct) < 2 or np.max(strain_pct) < 0.25:
-        return None, "Dehnung < 0.25 %"
+    if len(strain_pct) < 2 or np.max(strain_pct) < 5.0:
+        return None, "Dehnung < 5 %"
 
     # Nur den ansteigenden Ast bis zur Maximalkraft betrachten
     peak_idx = int(np.argmax(stress_MPa))
     s = np.asarray(strain_pct[:peak_idx + 1], dtype=float)
     sig = np.asarray(stress_MPa[:peak_idx + 1], dtype=float)
 
-    mask = (s >= 0.05) & (s <= 0.25)
+    mask = (s >= 0.4) & (s <= 5.0)
     if np.sum(mask) >= 2:
         # Lineare Regression (Steigung in MPa / % -> * 100 fuer MPa)
         slope = np.polyfit(s[mask], sig[mask], 1)[0]
         return float(slope * 100.0), f"Regression (n={int(np.sum(mask))})"
 
-    # Fallback bei geringer Abtastrate: lineare Interpolation an 0.05 % und 0.25 %
+    # Fallback bei geringer Abtastrate: lineare Interpolation an 0.05 % und 5.0 %
     order = np.argsort(s)
     s_sorted = s[order]
     sig_sorted = sig[order]
-    sig_005 = np.interp(0.05, s_sorted, sig_sorted)
-    sig_025 = np.interp(0.25, s_sorted, sig_sorted)
-    e_mpa = ((sig_025 - sig_005) / (0.25 - 0.05)) * 100.0
-    return float(e_mpa), "Sekante interpoliert (0.05-0.25 %)"    
+    sig_005 = np.interp(0.4, s_sorted, sig_sorted)
+    sig_025 = np.interp(5.0, s_sorted, sig_sorted)
+    e_mpa = ((sig_025 - sig_005) / (5.0 - 0.4)) * 100.0
+    return float(e_mpa), "Sekante interpoliert (0.05-5.0 %)"    
 
 
 class MeasurementWorker(QThread):
@@ -459,7 +459,7 @@ class MainWindow(QMainWindow):
         self.mach_param_group = QGroupBox("Test & Motor Parameters")
         self.mach_param_layout = QFormLayout()
         self.input_pull_time = QLineEdit("50000")
-        self.input_pull_speed = QLineEdit("2.0")
+        self.input_pull_speed = QLineEdit("1.0")
         self.input_jog_speed = QLineEdit("2.0")
         self.input_calib = QLineEdit("-21630.5")
         btn_send_params = QPushButton("Apply Parameters")
