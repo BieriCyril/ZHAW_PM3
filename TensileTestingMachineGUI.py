@@ -49,6 +49,35 @@ def find_contact_index(force_N):
     return None
 
 
+def calculate_emodul_005_025(strain_pct, stress_MPa):
+    """
+    Berechnet den E-Modul (MPa) im Bereich 0.05 % bis 0.25 % Dehnung (ISO 527-1).
+    Gibt (E_MPa, methode_info) zurueck oder (None, grund).
+    """
+    if len(strain_pct) < 2 or np.max(strain_pct) < 0.25:
+        return None, "Dehnung < 0.25 %"
+
+    # Nur den ansteigenden Ast bis zur Maximalkraft betrachten
+    peak_idx = int(np.argmax(stress_MPa))
+    s = np.asarray(strain_pct[:peak_idx + 1], dtype=float)
+    sig = np.asarray(stress_MPa[:peak_idx + 1], dtype=float)
+
+    mask = (s >= 0.05) & (s <= 0.25)
+    if np.sum(mask) >= 2:
+        # Lineare Regression (Steigung in MPa / % -> * 100 fuer MPa)
+        slope = np.polyfit(s[mask], sig[mask], 1)[0]
+        return float(slope * 100.0), f"Regression (n={int(np.sum(mask))})"
+
+    # Fallback bei geringer Abtastrate: lineare Interpolation an 0.05 % und 0.25 %
+    order = np.argsort(s)
+    s_sorted = s[order]
+    sig_sorted = sig[order]
+    sig_005 = np.interp(0.05, s_sorted, sig_sorted)
+    sig_025 = np.interp(0.25, s_sorted, sig_sorted)
+    e_mpa = ((sig_025 - sig_005) / (0.25 - 0.05)) * 100.0
+    return float(e_mpa), "Sekante interpoliert (0.05-0.25 %)"    
+
+
 class MeasurementWorker(QThread):
     connection_status = pyqtSignal(bool, str)
     state_update = pyqtSignal(str)
@@ -397,6 +426,21 @@ class MainWindow(QMainWindow):
         param_group.setLayout(param_layout)
         left_col.addWidget(param_group)
 
+
+        # --- Separate Ausgabe: E-Modul (0.05 - 0.25 %) ---
+        emodul_group = QGroupBox("Evaluation (ISO 527-1)")
+        emodul_layout = QVBoxLayout()
+        self.lbl_emodul = QLabel("E-Modul (0.05% - 0.25%):  --- MPa")
+        self.lbl_emodul.setStyleSheet(
+            "font-size: 14px; font-weight: bold; color: #0b5394; padding: 4px;"
+        )
+        self.lbl_emodul_info = QLabel("Status: Warte auf Messung")
+        self.lbl_emodul_info.setStyleSheet("font-size: 11px; color: #555555;")
+        emodul_layout.addWidget(self.lbl_emodul)
+        emodul_layout.addWidget(self.lbl_emodul_info)
+        emodul_group.setLayout(emodul_layout)
+        left_col.addWidget(emodul_group)
+
         # State Legend (enum MachineStep der Firmware)
         self.legend_group = QGroupBox("State Legend (Firmware)")
         self.legend_layout = QVBoxLayout()
@@ -584,6 +628,9 @@ class MainWindow(QMainWindow):
         if not self.send_machine_parameters():
             return
 
+        self.lbl_emodul.setText("E-Modul (0.05% - 0.25%):  --- MPa")
+        self.lbl_emodul_info.setText("Status: Messung laeuft...")
+
         # Probenparameter für diese Messung einfrieren
         self.meas_params = {
             "name": self.input_name.text(),
@@ -642,13 +689,25 @@ class MainWindow(QMainWindow):
         stress_MPa = force_N / area_mm2
         strain_pct = (displacement_mm / l0) * 100.0
 
+        e_val, e_info = calculate_emodul_005_025(strain_pct, stress_MPa)
+        if e_val is not None:
+            self.lbl_emodul.setText(f"E-Modul (0.05% - 0.25%):  {e_val:.2f} MPa")
+            self.lbl_emodul_info.setText(f"Methode: {e_info}")
+        else:
+            self.lbl_emodul.setText("E-Modul (0.05% - 0.25%):  n/a")
+            self.lbl_emodul_info.setText(f"Hinweis: {e_info}")
+
         return {
             "time_s": time_array,
             "force_N": force_N,
             "disp_mm": displacement_mm,
             "stress_MPa": stress_MPa,
-            "strain_pct": strain_pct
+            "strain_pct": strain_pct,
+            "emodul_005_025_MPa": e_val,
         }
+    
+
+    
 
     def on_measurement_finished(self, raw_points, fault):
         if not raw_points:
@@ -709,6 +768,9 @@ class MainWindow(QMainWindow):
                     writer.writerow(["# L0 (mm)", info["l0"]])
                     writer.writerow(["# Width (mm)", info["width"]])
                     writer.writerow(["# Thickness (mm)", info["thickness"]])
+                    e_export = self.messdaten.get("emodul_005_025_MPa")
+                    e_str = f"{e_export:.2f}" if e_export is not None else "n/a"
+                    writer.writerow(["# E-Modul 0.05% - 0.25% (MPa)", e_str])
                     writer.writerow([])
 
                     writer.writerow(['Time (s)', 'Force (N)', 'Displacement (mm)', 'Stress (MPa)', 'Strain (%)'])
