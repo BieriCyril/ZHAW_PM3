@@ -428,9 +428,9 @@ class MainWindow(QMainWindow):
 
 
         # --- Separate Ausgabe: E-Modul (0.05 - 0.25 %) ---
-        emodul_group = QGroupBox("Evaluation (ISO 527-1)")
+        emodul_group = QGroupBox("Evaluation")
         emodul_layout = QVBoxLayout()
-        self.lbl_emodul = QLabel("E-Modul (0.05% - 0.25%):  --- MPa")
+        self.lbl_emodul = QLabel("E-Modul (0.4% - 5.0%):  --- MPa")
         self.lbl_emodul.setStyleSheet(
             "font-size: 14px; font-weight: bold; color: #0b5394; padding: 4px;"
         )
@@ -628,7 +628,7 @@ class MainWindow(QMainWindow):
         if not self.send_machine_parameters():
             return
 
-        self.lbl_emodul.setText("E-Modul (0.05% - 0.25%):  --- MPa")
+        self.lbl_emodul.setText("E-Modul (0.4% - 5.0%):  --- MPa")
         self.lbl_emodul_info.setText("Status: Messung laeuft...")
 
         # Probenparameter für diese Messung einfrieren
@@ -691,10 +691,10 @@ class MainWindow(QMainWindow):
 
         e_val, e_info = calculate_emodul_005_025(strain_pct, stress_MPa)
         if e_val is not None:
-            self.lbl_emodul.setText(f"E-Modul (0.05% - 0.25%):  {e_val:.2f} MPa")
+            self.lbl_emodul.setText(f"E-Modul (0.4% - 5.0%):  {e_val:.2f} MPa")
             self.lbl_emodul_info.setText(f"Methode: {e_info}")
         else:
-            self.lbl_emodul.setText("E-Modul (0.05% - 0.25%):  n/a")
+            self.lbl_emodul.setText("E-Modul (0.4% - 5.0%):  n/a")
             self.lbl_emodul_info.setText(f"Hinweis: {e_info}")
 
         return {
@@ -770,7 +770,7 @@ class MainWindow(QMainWindow):
                     writer.writerow(["# Thickness (mm)", info["thickness"]])
                     e_export = self.messdaten.get("emodul_005_025_MPa")
                     e_str = f"{e_export:.2f}" if e_export is not None else "n/a"
-                    writer.writerow(["# E-Modul 0.05% - 0.25% (MPa)", e_str])
+                    writer.writerow(["# E-Modul 0.4% - 5.0% (MPa)", e_str])
                     writer.writerow([])
 
                     writer.writerow(['Time (s)', 'Force (N)', 'Displacement (mm)', 'Stress (MPa)', 'Strain (%)'])
